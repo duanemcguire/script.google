@@ -1,0 +1,6 @@
+[Unit]
+Description=Log public IP address if it has changed
+
+[Service]
+Type=oneshot
+ExecStart=/home/duane/Dropbox/Docs/code/script.google/ip-log/ip-log.sh

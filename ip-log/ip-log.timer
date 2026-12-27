@@ -1,0 +1,11 @@
+[Unit]
+Description=Check public IP address hourly
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+# Catch up after the computer has been off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
