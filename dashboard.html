@@ -12,22 +12,21 @@
     background: #1d2f3f url("background.jpg") center / cover no-repeat;
   }
   iframe { width: 100%; height: 100%; border: 0; background: #fff; }
-  /* Tiles flow left to right and wrap; add another <section> for a new one. */
-  main { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; align-content: flex-start; }
-  section { flex: 1 1 220px; padding: 12px 18px; border-radius: 12px; background: rgb(10 20 30 / .65); }
+  /* Tiles fill rows left to right; add another <section> for a new one. */
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; padding: 16px; align-content: start; }
+  section { padding: 12px 18px; border-radius: 12px; background: rgb(10 20 30 / .65); }
   h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .08em; }
-  .value { font-size: 42px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #ip { font-size: 30px; }
+  .value { font-size: 42px; line-height: 55px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>
 
 <iframe id="tasks" title="Due tasks"></iframe>
 <main>
   <section><h2>LOCAL</h2><div class="value" id="localTime"></div><div id="localDate"></div></section>
   <section><h2>UTC</h2><div class="value" id="utcTime"></div><div id="utcDate"></div></section>
-  <section><h2>PUBLIC IP</h2><div class="value" id="ip">Loading…</div><div id="ipStatus" role="status"></div></section>
+  <section><h2>TEMPERATURE</h2><div class="value" id="temp">…</div><div id="tempStatus" role="status"></div></section>
 </main>
 
-<!-- Defines TASKS_URL. See config.example.js. -->
+<!-- Defines TASKS_URL and WEATHER_LOCATION. See config.example.js. -->
 <script src="config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -52,24 +51,38 @@ function tick() {
 tick();
 setInterval(tick, 1000);
 
-// Public IPv4 address: checked at launch, then once an hour.
-async function checkIp() {
+// Outdoor temperature from Open-Meteo: checked at launch, then every 30 minutes.
+// Maps WMO weather codes to short descriptions.
+const CONDITIONS = {
+  0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog',
+  51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle',
+  61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain',
+  71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains',
+  80: 'Light showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers',
+  95: 'Thunderstorm', 96: 'Thunderstorm, hail', 99: 'Thunderstorm, hail'
+};
+
+async function checkTemp() {
   try {
-    const response = await fetch('https://api.ipify.org?format=json', {
+    const query = new URLSearchParams({
+      ...WEATHER_LOCATION, current: 'temperature_2m,weather_code', temperature_unit: 'fahrenheit'
+    });
+    const response = await fetch('https://api.open-meteo.com/v1/forecast?' + query, {
       cache: 'no-store',
       signal: AbortSignal.timeout(12000)
     });
     if (!response.ok) throw Error('Request failed');
-    const data = await response.json();
-    if (!data.ip) throw Error('Missing IP');
-    $('ip').textContent = data.ip;
-    $('ipStatus').textContent = 'Checked ' + localTime(new Date());
+    const { current } = await response.json();
+    if (!Number.isFinite(current?.temperature_2m)) throw Error('Missing temperature');
+    $('temp').textContent = Math.round(current.temperature_2m) + '°F';
+    $('tempStatus').textContent =
+      [CONDITIONS[current.weather_code], localTime(new Date())].filter(Boolean).join(' · ');
   } catch (e) {
-    $('ip').textContent = 'Unavailable';
-    $('ipStatus').textContent = 'Check failed ' + localTime(new Date());
+    $('temp').textContent = '--';
+    $('tempStatus').textContent = 'Check failed ' + localTime(new Date());
   }
 }
-checkIp();
-setInterval(checkIp, 60 * 60 * 1000);
+checkTemp();
+setInterval(checkTemp, 30 * 60 * 1000);
 </script>
 </html>
