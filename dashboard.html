@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; overflow: hidden;
+    display: grid; grid-template-columns: 39% 1fr;
+    font: 16px/1.3 system-ui, sans-serif; color: #fff;
+    background: #1d2f3f url("background.jpg") center / cover no-repeat;
+  }
+  iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  /* Tiles flow left to right and wrap; add another <section> for a new one. */
+  main { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; align-content: flex-start; }
+  section { flex: 1 1 220px; padding: 12px 18px; border-radius: 12px; background: rgb(10 20 30 / .65); }
+  h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .08em; }
+  .value { font-size: 42px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #ip { font-size: 30px; }
+</style>
+
+<iframe id="tasks" title="Due tasks"></iframe>
+<main>
+  <section><h2>LOCAL</h2><div class="value" id="localTime"></div><div id="localDate"></div></section>
+  <section><h2>UTC</h2><div class="value" id="utcTime"></div><div id="utcDate"></div></section>
+  <section><h2>PUBLIC IP</h2><div class="value" id="ip">Loading…</div><div id="ipStatus" role="status"></div></section>
+</main>
+
+<!-- Defines TASKS_URL. See config.example.js. -->
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+// Tasks
+if (typeof TASKS_URL === 'string') $('tasks').src = TASKS_URL;
+else $('tasks').srcdoc = 'Missing config.js. See config.example.js.';
+
+// Clocks
+const LOCAL_TIME = { hour: '2-digit', minute: '2-digit', hour12: true };
+const UTC_TIME = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' };
+const DATE = { weekday: 'short', month: 'short', day: 'numeric' };
+const localTime = d => d.toLocaleTimeString('en-US', LOCAL_TIME);
+
+function tick() {
+  const now = new Date();
+  $('localTime').textContent = localTime(now);
+  $('localDate').textContent = now.toLocaleDateString('en-US', DATE);
+  $('utcTime').textContent = now.toLocaleTimeString('en-US', UTC_TIME);
+  $('utcDate').textContent = now.toLocaleDateString('en-US', { ...DATE, timeZone: 'UTC' });
+}
+tick();
+setInterval(tick, 1000);
+
+// Public IPv4 address: checked at launch, then once an hour.
+async function checkIp() {
+  try {
+    const response = await fetch('https://api.ipify.org?format=json', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw Error('Request failed');
+    const data = await response.json();
+    if (!data.ip) throw Error('Missing IP');
+    $('ip').textContent = data.ip;
+    $('ipStatus').textContent = 'Checked ' + localTime(new Date());
+  } catch (e) {
+    $('ip').textContent = 'Unavailable';
+    $('ipStatus').textContent = 'Check failed ' + localTime(new Date());
+  }
+}
+checkIp();
+setInterval(checkIp, 60 * 60 * 1000);
+</script>
+</html>
