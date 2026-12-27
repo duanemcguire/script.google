@@ -13,7 +13,7 @@ function doGet(e) {
 }
 
 function getTasks(key) {
-  if (key !== KEY) throw new Error('Not authorized');
+  if (!KEY || key !== KEY) throw new Error('Not authorized');
   const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   const result = [];
   let listPage;
@@ -40,11 +40,20 @@ function getTasks(key) {
 }
 
 function setDone(key, listId, taskId, done) {
-  if (key !== KEY) throw new Error('Not authorized');
+  if (!KEY || key !== KEY) throw new Error('Not authorized');
   Tasks.Tasks.patch(
     done ? { status: 'completed' } : { status: 'needsAction', completed: null },
     listId, taskId
   );
+}
+
+// Adds a task to the default list, due today.
+function addTask(key, title) {
+  if (!KEY || key !== KEY) throw new Error('Not authorized');
+  title = String(title || '').trim();
+  if (!title) throw new Error('Enter a task title.');
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  Tasks.Tasks.insert({ title: title, due: today + 'T00:00:00.000Z' }, '@default');
 }
 
 // Run this once from the editor to grant permission and test.
@@ -64,9 +73,11 @@ const PAGE_ = `
   small { display: block; color: #667; }
   .late small { color: #b3261e; }
   li { display: flex; gap: 10px; align-items: flex-start; }
-  input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+  li input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
   li.done div { text-decoration: line-through; opacity: .5; }
   button { font: inherit; padding: 4px 12px; }
+  form { display: flex; gap: 8px; margin-bottom: 12px; }
+  #title { font: inherit; flex: 1; min-width: 0; padding: 4px 8px; }
   @media (prefers-color-scheme: dark) {
     body { color: #e4e6eb; background: #1e1e1e; }
     li { border-color: #3a3a3a; }
@@ -74,6 +85,10 @@ const PAGE_ = `
     .late small { color: #ff8a80; }
   }
 </style>
+<form id="add">
+  <input id="title" placeholder="Add a task for today" aria-label="New task, due today" maxlength="1024" autocomplete="off" required>
+  <button id="addButton">Add</button>
+</form>
 <button onclick="load()">Refresh</button> <span id="status"></span>
 <ul id="list"></ul>
 <script>
@@ -121,6 +136,29 @@ const PAGE_ = `
       })
       .setDone(KEY, t.listId, t.id, done);
   }
+  document.getElementById('add').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const title = document.getElementById('title');
+    const button = document.getElementById('addButton');
+    if (!title.value.trim()) return;
+    title.disabled = button.disabled = true;
+    status.textContent = 'Adding…';
+    const finish = () => {
+      title.disabled = button.disabled = false;
+      title.focus();
+    };
+    google.script.run
+      .withSuccessHandler(() => {
+        title.value = '';
+        finish();
+        load();
+      })
+      .withFailureHandler(e => {
+        finish();
+        status.textContent = e.message;
+      })
+      .addTask(KEY, title.value);
+  });
   load();
   setInterval(load, 5 * 60 * 1000);
 </script>`;
